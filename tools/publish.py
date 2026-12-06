@@ -225,9 +225,9 @@ def verify_like_a_user(manifest_url, manifest):
 
 def forum_post(owner, repo, tag, version):
     home = 'https://github.com/{0}/{1}'.format(owner, repo)
-    text = """StrikeLines {version}: strike lines through with one click (Python Script)
+    text = """StrikeLines {version}: strikethrough & checklist column for Notepad++ (click a line to strike it)
 
-StrikeLines adds a narrow column left of the text. Click it beside a line to strike the line through; click again to clear it. Select several lines and one click toggles them all. I use it for to-do lists, checklists and notes, to see what is done without deleting it.
+StrikeLines adds a narrow column left of the text. Click it beside a line to strike the line through; click again to clear it. Select several lines (a block, Ctrl pieces or an Alt column) and one click toggles them all. I use it for to-do lists, checklists and notes, to see what is done without deleting it.
 
 ![StrikeLines](https://raw.githubusercontent.com/{owner}/{repo}/{tag}/docs/strikelines-demo.gif)
 
@@ -240,7 +240,9 @@ Install: {home}#install
 Download: {home}/releases/tag/{tag}
 Source and issues: {home} (MIT)
 
-Feedback is welcome, especially clashes with other plugins that use the margins.
+**Coming in 2.0: a native plugin for Plugins Admin.** I am porting StrikeLines to C++ so it can be installed from Plugins Admin with no Python Script needed, and your strikes carry over. What would you like in it? Reply here or open an issue: {home}/issues
+
+Clashes with other plugins that use the margins are especially useful to hear about.
 """.format(version=version, owner=owner, repo=repo, tag=tag, home=home)
     path = DIST / 'forum_post.md'
     path.write_text(text, encoding='utf-8')

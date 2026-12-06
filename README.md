@@ -115,7 +115,10 @@ can delete.
   first time, pushes, sets the description and topics, creates the release,
   then downloads `latest.json` and the zip the way installed copies do and
   checks them. It also writes `dist/forum_post.md`, an announcement to post.
-- `python tools/make_demo_gif.py` remakes the pictures in `docs/`.
+- `python tools/make_demo_gif.py` remakes the pictures in `docs/`;
+  `python tools/make_social_preview.py` makes `docs/social-preview.png`, the
+  picture GitHub shows when the repository link is shared (upload it in
+  Settings > General > Social preview).
 - `tests/` drives a throwaway Notepad++ copy: `python tests/test_unsaved.py`,
   `python tests/test_update.py [--net]`, `python tests/test_selection.py`.
 
