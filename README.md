@@ -2,8 +2,9 @@
 
 A strike-through column for Notepad++. Click in the narrow column left of the
 text to strike a line through; click again to clear it. Select several lines
-and one click toggles them all. Use it for to-do lists, checklists and notes
-where you want to see what is done without deleting it.
+(one block, separate pieces with Ctrl, or a column with Alt) and one click
+inside the selection toggles them all. Use it for to-do lists, checklists and
+notes where you want to see what is done without deleting it.
 
 ![Clicking the column beside a line strikes it through; selecting lines and clicking once strikes them all; a second click clears a line](docs/strikelines-demo.gif)
 
@@ -115,7 +116,7 @@ can delete.
   checks them. It also writes `dist/forum_post.md`, an announcement to post.
 - `python tools/make_demo_gif.py` remakes the pictures in `docs/`.
 - `tests/` drives a throwaway Notepad++ copy: `python tests/test_unsaved.py`,
-  `python tests/test_update.py [--net]`.
+  `python tests/test_update.py [--net]`, `python tests/test_selection.py`.
 
 ## License
 

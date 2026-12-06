@@ -8,7 +8,8 @@ Strike-through column for Notepad++ (Python Script 2.x, Python 2.7).
 
 A narrow clickable column sits at the left edge of both editor views.
 Click it beside a line to strike that line through; click again to clear it.
-With several lines selected, a click inside the selection toggles them all.
+With several lines selected, a click inside the selection toggles them all,
+including separate pieces selected with Ctrl and column selections made with Alt.
 
 Strikes are saved per file in <plugin config>\\strikelines.json and come back
 when the file is opened again. Each saved line keeps a hash of its text, so a
@@ -60,6 +61,7 @@ _SCI_INDICSETSTROKEWIDTH = 2751
 _STYLE_LINENUMBER = 33
 _MOD_INSERT = 0x1                # SC_MOD_INSERTTEXT
 _MOD_TEXT = 0x1 | 0x2            # SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT
+_MOD_INDICATOR = 0x4000          # SC_MOD_CHANGEINDICATOR
 
 
 def _text(value):
@@ -82,10 +84,14 @@ _known_len = {}                  # buffer ID -> length after our last look
 _bid_key = {}                    # buffer ID -> store key it was last recorded under
 _dirty = set()                   # buffer IDs edited since their last record
 _cleared = set()                 # buffer IDs emptied by an edit (reload, select-all)
+_toggling = {}                   # buffer ID -> toggles in progress (see toggle_lines)
+_toggling_lock = threading.Lock()
+_job = {'pending': None}         # the Toggle command's work for the Notepad++ thread
+_job_lock = threading.Lock()
 _last_capture = {}               # buffer ID -> time of its last record
 _state = {'installed': False, 'marker': None, 'bit': 0, 'indics': (),
           'margin': MARGIN_FIRST, 'width': MARGIN_MIN_WIDTH, 'errors': 0,
-          'closing': False}
+          'closing': False, 'bell': None, 'gui_thread': None}
 _UNTITLED = u'untitled:'
 
 # ---- Win32 helpers (a private user32 so other scripts' argtypes are untouched)
@@ -144,7 +150,7 @@ def _allocate_indicators(npp, count):
                                   ctypes.addressof(start))
         if ok and start.value > 0:
             return tuple(range(start.value, start.value + count))
-    return FALLBACK_INDICATORS[:count]
+    return None
 
 
 LOG = os.path.join(os.path.dirname(STORE), u'strikelines.log')
@@ -384,6 +390,8 @@ def _setup_view(ed):
     ed.markerDefine(marker, MARKERSYMBOL.MINUS)
     ed.markerSetFore(marker, MARK_COLOUR)
     ed.markerSetBack(marker, MARK_COLOUR)
+    if _state['bell'] is not None:
+        ed.indicSetStyle(_state['bell'], INDICATORSTYLE.HIDDEN)
     strike = _state['indics'][0]
     ed.indicSetStyle(strike, INDICATORSTYLE.STRIKE)
     ed.indicSetFore(strike, STRIKE_COLOUR)
@@ -418,12 +426,50 @@ def _sync_range(ed, l0, l1):
         if e > s:
             spans.append((s, e - s))
         ln = ed.markerNext(ln + 1, bit)
-    for ind in _state['indics']:
-        ed.setIndicatorCurrent(ind)
-        if end > start:
-            ed.indicatorClearRange(start, end - start)
-        for s, n in spans:
-            ed.indicatorFillRange(s, n)
+    # The current indicator belongs to the document and Notepad++ sets it too
+    # (link and highlight marking on a screen update). Called from Python Script's
+    # thread, Notepad++ runs between any two calls, so a fill can land on its
+    # indicator instead: there the result is read back and the gaps redone.
+    # The current indicator is put back afterwards for _ring.
+    was = ed.getIndicatorCurrent()
+    try:
+        for ind in _state['indics']:
+            if end > start:
+                ed.setIndicatorCurrent(ind)
+                ed.indicatorClearRange(start, end - start)
+            for s, n in spans:
+                ed.setIndicatorCurrent(ind)
+                ed.indicatorFillRange(s, n)
+        if _kernel32.GetCurrentThreadId() != _state['gui_thread']:
+            want = set(spans)
+            for _ in range(6):
+                fixed = True
+                for ind in _state['indics']:
+                    have = set(_runs(ed, ind, start, end))
+                    for s, n in have - want:
+                        ed.setIndicatorCurrent(ind)
+                        ed.indicatorClearRange(s, n)
+                    for s, n in want - have:
+                        ed.setIndicatorCurrent(ind)
+                        ed.indicatorFillRange(s, n)
+                    fixed = fixed and have == want
+                if fixed:
+                    break
+    finally:
+        ed.setIndicatorCurrent(was)
+
+
+def _runs(ed, ind, start, end):
+    """The (start, length) stretches of indicator ind between start and end."""
+    runs, p = [], start
+    while p < end:
+        stop = min(ed.indicatorEnd(ind, p), end)
+        if stop <= p:                    # nothing of ind past p
+            stop = end
+        if ed.indicatorValueAt(ind, p):
+            runs.append((p, stop - p))
+        p = stop
+    return runs
 
 
 def _set_lines(ed, lines, strike):
@@ -487,23 +533,32 @@ def _apply_saved(ed, bid):
 
 # ---- events ------------------------------------------------------------------
 def _selected_lines(ed):
-    s, e = ed.getSelectionStart(), ed.getSelectionEnd()
-    a, b = ed.lineFromPosition(s), ed.lineFromPosition(e)
-    if b > a and e == ed.positionFromLine(b):
-        b -= 1                   # a selection ending at column 0 stops a line early
-    return a, b
+    """Every line a selection touches, sorted. Ctrl+drag, Ctrl+click and Alt+drag
+    make several selections (Ctrl ones can have unselected lines between them),
+    and each one counts, not only the main one."""
+    found = set()
+    for n in range(max(ed.getSelections(), 1)):
+        s, e = ed.getSelectionNStart(n), ed.getSelectionNEnd(n)
+        a, b = ed.lineFromPosition(s), ed.lineFromPosition(e)
+        if b > a and e == ed.positionFromLine(b):
+            b -= 1               # a selection ending at column 0 stops a line early
+        found.update(range(a, b + 1))
+    return sorted(found)
 
 
 def _on_margin_click(args):
     if args.get('margin') != _state['margin'] or not _state['installed']:
         return
     try:
+        if _toggling.get(notepad.getCurrentBufferID()):
+            return               # a Toggle still running on Python Script's thread (no bell)
         ed = editor
         line = ed.lineFromPosition(args.get('position', 0))
-        a, b = _selected_lines(ed)
-        lines = list(range(a, b + 1)) if b > a and a <= line <= b else [line]
+        selected = _selected_lines(ed)
+        lines = selected if len(selected) > 1 and line in set(selected) else [line]
         if _DEBUG:
-            _log(u'click {0!r} line={1} selection={2}..{3}'.format(args, line, a, b))
+            _log(u'click {0!r} line={1} selected={2} lines ({3}..{4})'.format(
+                args, line, len(selected), selected[0], selected[-1]))
         toggle_lines(lines, line)
     except Exception as exc:
         _log_error('margin click', exc)
@@ -511,6 +566,8 @@ def _on_margin_click(args):
 
 def _on_modified(args):
     mt = args.get('modificationType', 0)
+    if mt & _MOD_INDICATOR and _job['pending'] is not None:
+        _run_job(args)
     if not mt & _MOD_TEXT or not _state['installed'] or _state['closing']:
         return
     try:
@@ -550,6 +607,8 @@ def _on_update_ui(args):
         if _view_needs_setup(ed):
             _setup_view(ed)
         bid = notepad.getCurrentBufferID()
+        if _toggling.get(bid):
+            return               # mid-toggle: the record catches up when it ends
         length = ed.getLength()
         if bid in _cleared:
             ed.markerDeleteAll(_state['marker'])
@@ -680,20 +739,100 @@ def toggle_lines(lines, ref_line=None):
         ref_line = lines[0]
     strike = not ed.markerGet(ref_line) & _state['bit']
     bid = notepad.getCurrentBufferID()
-    _cleared.discard(bid)        # acting on what is on screen now
-    _set_lines(ed, lines, strike)
-    _known_len[bid] = ed.getLength()
-    _capture_and_save(bid, now=True)
+    # When the Toggle menu command runs on Python Script's own thread (no bell, or
+    # an empty file: see toggle_current), Notepad++ can redraw part-way through. Clearing a file's last strikes would then look
+    # like a reload (strikes on record, none on screen) and _on_update_ui would
+    # put them back. It skips this buffer until the record matches the screen
+    # again. A count, not a flag: a column click can run inside a Toggle.
+    with _toggling_lock:
+        _toggling[bid] = _toggling.get(bid, 0) + 1
+    try:
+        _cleared.discard(bid)    # acting on what is on screen now
+        _set_lines(ed, lines, strike)
+        _known_len[bid] = ed.getLength()
+        _capture_and_save(bid, now=True)
+    finally:
+        with _toggling_lock:
+            if _toggling.get(bid, 0) > 1:
+                _toggling[bid] -= 1
+            else:
+                _toggling.pop(bid, None)
     return strike
 
 
 def toggle_current():
     """Keyboard command: toggle the caret line, or every selected line."""
     install()
+    bell = _state['bell']
+    if bell is None or _kernel32.GetCurrentThreadId() == _state['gui_thread']:
+        return _toggle_here()
+    # Python Script runs this command on its own thread. Run from there, every
+    # editor call lets Notepad++ repaint (about 27 s for 1,000 lines), and a click,
+    # a tab switch or a screen update can land between two calls. So the work is
+    # handed to the Notepad++ thread (see _ring), which runs it in one piece.
+    for _ in range(2):
+        job = _ring(bell)
+        if job is None:
+            break
+        if job['claimed']:
+            job['done'].wait(60)
+            return job['result']
+    return _toggle_here()            # no signal came back (an empty file): run it here
+
+
+def _ring(bell):
+    """Flip the hidden "bell" indicator at the start of the file. Notepad++ calls
+    _on_modified on its own thread before the flip returns, and that runs the job
+    (_run_job). Only this function changes the bell, so the change is one call and
+    nothing has to be cleared after it. Returns the job, or None for an empty file."""
     ed = editor
-    a, b = _selected_lines(ed)
+    if ed.getLength() < 1:
+        return None
+    job = {'claimed': False, 'done': threading.Event(), 'result': None}
+    with _job_lock:
+        _job['pending'] = job
+    try:
+        on = ed.indicatorValueAt(bell, 0)
+        ed.setIndicatorCurrent(bell)
+        if on:
+            ed.indicatorClearRange(0, 1)
+        else:
+            ed.indicatorFillRange(0, 1)
+    finally:
+        with _job_lock:
+            if _job['pending'] is job:
+                _job['pending'] = None
+    return job
+
+
+def _toggle_here():
+    ed = editor
+    selected = _selected_lines(ed)
     caret = ed.lineFromPosition(ed.getCurrentPos())
-    return toggle_lines(list(range(a, b + 1)), caret if a <= caret <= b else a)
+    return toggle_lines(selected, caret if caret in set(selected) else selected[0])
+
+
+def _run_job(args):
+    """On the Notepad++ thread: run the Toggle command's pending job if this
+    indicator change is its bell (see _ring)."""
+    with _job_lock:
+        job = _job['pending']
+        if job is None or job['claimed']:
+            return
+        try:                     # the indicator just changed is the current one
+            rung = args.get('position', -1) == 0 and editor.getIndicatorCurrent() == _state['bell']
+        except Exception:
+            rung = False
+        if not rung:
+            return               # some other indicator change
+        job['claimed'] = True
+        _job['pending'] = None   # the job's own indicator changes must not run it again
+    try:
+        job['result'] = _toggle_here()
+    except Exception as exc:
+        _log_error('toggle', exc)
+    finally:
+        job['done'].set()
 
 
 def struck_lines():
@@ -768,11 +907,17 @@ def install():
         if marker is None or marker is False:
             marker = FALLBACK_MARKER
         npp = _npp_hwnd()
-        indics = _allocate_indicators(npp, 2 if GREY_TEXT else 1)
+        count = 2 if GREY_TEXT else 1
+        indics = _allocate_indicators(npp, count + 1)     # the last one is the bell
+        if indics:
+            bell, indics = indics[count], indics[:count]
+        else:                        # no allocation: no bell (see toggle_current)
+            bell, indics = None, FALLBACK_INDICATORS[:count]
         width = max(MARGIN_MIN_WIDTH,
                     editor1.textWidth(_STYLE_LINENUMBER, 'W') + 6)
         _state.update(marker=int(marker), bit=1 << int(marker),
-                      indics=indics, width=width, margin=_choose_margin())
+                      indics=indics, width=width, margin=_choose_margin(), bell=bell,
+                      gui_thread=_user32.GetWindowThreadProcessId(npp, None) if npp else None)
         for ed in (editor1, editor2):
             _setup_view(ed)
         if npp:

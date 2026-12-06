@@ -35,7 +35,7 @@ DESCRIPTION = ('Strike lines through in Notepad++: click the column beside a lin
                'A Python Script add-on with update notices.')
 TOPICS = ('notepad-plus-plus', 'notepadplusplus', 'notepad-plus-plus-plugin', 'npp-plugin',
           'pythonscript', 'strikethrough', 'checklist', 'todo-list')
-TESTS = ('tests/test_unsaved.py', 'tests/test_update.py')
+TESTS = ('tests/test_unsaved.py', 'tests/test_update.py', 'tests/test_selection.py')
 NOREPLY = '@users.noreply.github.com'
 # git talks to GitHub with the gh sign-in, for this command only (global git settings stay as they are)
 GIT_GH = ['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential']
