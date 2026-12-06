@@ -23,7 +23,8 @@ Admin, then add these files.
 
 ## Requirements
 
-- Notepad++ 8.3 or newer (64-bit, 32-bit or ARM64).
+- Notepad++ 8.3 or newer. Tested on 64-bit Notepad++ 8.9.9; 32-bit and ARM64 should
+  work wherever Python Script installs, but have not been tested.
 - The Python Script plugin, version 2.x (Plugins > Plugins Admin > Python Script).
 
 ## Install

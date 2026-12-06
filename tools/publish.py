@@ -233,7 +233,7 @@ StrikeLines adds a narrow column left of the text. Click it beside a line to str
 
 - Strikes are kept per file and come back after a restart, also for unsaved edits and "new 1" tabs.
 - They stay on their lines when lines are added or removed above them.
-- It is a script for the Python Script plugin (Plugins Admin > Python Script); Notepad++ 8.3 or newer, 64-bit, 32-bit and ARM64.
+- It is a script for the Python Script plugin (Plugins Admin > Python Script), Notepad++ 8.3 or newer. Tested on 64-bit Notepad++ 8.9.9; reports from 32-bit and ARM64 are welcome.
 - It says when a new version is out: at most once a day, one request to github.com, and it can be turned off.
 
 Install: {home}#install
