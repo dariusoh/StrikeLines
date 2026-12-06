@@ -97,6 +97,18 @@ can delete.
 - StrikeLines uses the first free column from column 4 on. If another plugin
   takes the same column after StrikeLines starts, the two may clash.
 
+## Working on StrikeLines
+
+- `python tools/portable_copy.py` makes a separate, portable Notepad++ with
+  StrikeLines in it (shortcut **Notepad++ StrikeLines**), next to your
+  everyday Notepad++. It gets updates from the releases like any user, so a
+  release can be tried there first. `--scripts` copies this folder's scripts
+  in to try a change before releasing it.
+- `python tools/make_release.py` builds `dist/StrikeLines-<version>.zip` and
+  `dist/latest.json`, and prints the `gh release create` command.
+- `tests/` drives a throwaway Notepad++ copy: `python tests/test_unsaved.py`,
+  `python tests/test_update.py [--net]`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
