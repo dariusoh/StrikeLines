@@ -5,6 +5,8 @@ text to strike a line through; click again to clear it. Select several lines
 and one click toggles them all. Use it for to-do lists, checklists and notes
 where you want to see what is done without deleting it.
 
+![Clicking the column beside a line strikes it through; selecting lines and clicking once strikes them all; a second click clears a line](docs/strikelines-demo.gif)
+
 - Struck lines get a red line through the text, grey text, and a red dash in the column.
 - Strikes are kept per file and come back when the file is opened again, and
   after Notepad++ restarts.
@@ -106,6 +108,12 @@ can delete.
   in to try a change before releasing it.
 - `python tools/make_release.py` builds `dist/StrikeLines-<version>.zip` and
   `dist/latest.json`, and prints the `gh release create` command.
+- `python tools/publish.py` checks a release is ready and shows each step;
+  `python tools/publish.py --go` publishes it: makes the GitHub repository the
+  first time, pushes, sets the description and topics, creates the release,
+  then downloads `latest.json` and the zip the way installed copies do and
+  checks them. It also writes `dist/forum_post.md`, an announcement to post.
+- `python tools/make_demo_gif.py` remakes the pictures in `docs/`.
 - `tests/` drives a throwaway Notepad++ copy: `python tests/test_unsaved.py`,
   `python tests/test_update.py [--net]`.
 
