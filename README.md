@@ -24,9 +24,9 @@ is described [below](#the-python-script-version-100).
 ## Requirements
 
 - Notepad++ 8.3 or newer: 64-bit, 32-bit or ARM64.
-- Tested on 64-bit Notepad++ 8.9.9.1 and 8.9.8.1, and on 32-bit Notepad++ 8.9.8.1.
-  The ARM64 build comes from the same code but has not been run on an ARM64 PC
-  yet; reports are welcome.
+- Tested on 64-bit Notepad++ 8.9.9.1 and 8.9.8.1, on 32-bit Notepad++ 8.9.8.1,
+  and on ARM64 Notepad++ 8.9.9.1 (on GitHub's Windows on ARM runner, where the
+  tests run on every change to the plugin).
 
 ## Install
 
@@ -123,12 +123,14 @@ changes (`startup.py.strikelines-bak`, `PythonScriptStartup.cnf.strikelines-bak`
   menu), `src/store.cpp` (`strikelines.json`), CMake for Visual Studio 2022.
   `python tools/build_plugin.py --build` builds x64 and x86, checks each DLL's
   machine type and version, and writes `dist/StrikeLines-<version>-<arch>.zip`
-  with its sha256. The GitHub Actions workflow builds x64, x86 and arm64.
+  with its sha256. The GitHub Actions workflow builds x64, x86 and arm64, and
+  runs the tests on the arm64 build in ARM64 Notepad++ on a Windows on ARM runner.
 - `python tests/test_plugin.py` drives a throwaway portable Notepad++ with the
   plugin through window messages: column, clicks, selections, the Toggle
   command, editing, restarts, reloads, Save As, the store (corrupt, locked, two
   windows at once), and running beside the script version. `--arch x86 --npp
-  <folder>` tests a 32-bit build; `--control` runs it without the DLL (it must fail).
+  <folder>` (or `--arch arm64`) tests another build; `--control` runs it without
+  the DLL (it must fail).
 - `scripts/` is the Python Script version; `python tools/make_release.py` and
   `python tools/publish.py` release it; `tests/test_unsaved.py`,
   `tests/test_update.py [--net]` and `tests/test_selection.py` test it.
