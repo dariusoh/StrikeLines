@@ -825,6 +825,7 @@ def test_purge(npp_dir, dll):
     others = [p for p in d._windows() if d._cls(p) == 'Notepad++']
     extra = None
     if not others:
+        os.makedirs(os.path.join(d.ROOT, 'other'), exist_ok=True)   # a missing -settingsDir stops on a message box
         extra = subprocess.Popen([os.path.join(npp_dir, 'notepad++.exe'), '-multiInst', '-nosession',
                                   '-settingsDir=' + os.path.join(d.ROOT, 'other')])
         t0 = time.time()
