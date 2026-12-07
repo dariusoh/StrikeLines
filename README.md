@@ -23,8 +23,10 @@ is described [below](#the-python-script-version-100).
 
 ## Requirements
 
-- Notepad++ 8.3 or newer, 64-bit or 32-bit. An ARM64 build will follow.
+- Notepad++ 8.3 or newer: 64-bit, 32-bit or ARM64.
 - Tested on 64-bit Notepad++ 8.9.9.1 and 8.9.8.1, and on 32-bit Notepad++ 8.9.8.1.
+  The ARM64 build comes from the same code but has not been run on an ARM64 PC
+  yet; reports are welcome.
 
 ## Install
 
@@ -35,10 +37,11 @@ list, install it by hand.)
 
 **By hand:**
 
-1. Check whether your Notepad++ is 64-bit or 32-bit: **? > About Notepad++**.
+1. Check whether your Notepad++ is 64-bit, 32-bit or ARM64: **? > About Notepad++**.
 2. Download the matching zip from the
    [Releases page](https://github.com/dariusoh/StrikeLines/releases):
-   `StrikeLines-2.0.0-x64.zip` (64-bit) or `StrikeLines-2.0.0-x86.zip` (32-bit).
+   `StrikeLines-2.0.0-x64.zip` (64-bit), `StrikeLines-2.0.0-x86.zip` (32-bit)
+   or `StrikeLines-2.0.0-arm64.zip` (ARM64).
 3. Close Notepad++. Make a folder named `StrikeLines` in Notepad++'s `plugins`
    folder (normally `C:\Program Files\Notepad++\plugins\StrikeLines`) and put
    `StrikeLines.dll` from the zip in it.
