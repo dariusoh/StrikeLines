@@ -16,9 +16,11 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -82,6 +84,40 @@ except Exception as _strikelines_error:
 """
 
 
+def on_a_monitor(x, y):
+    """True when the screen point is on a monitor (the test window sits on monitor 2 when there is one)."""
+    d.user32.MonitorFromPoint.restype = wt.HANDLE
+    d.user32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+    return bool(d.user32.MonitorFromPoint(wt.POINT(x, y), 0))   # MONITOR_DEFAULTTONULL
+
+
+def window_station():
+    """Name of this process's window station: WinSta0 on a desktop, another name in a service session."""
+    d.user32.GetProcessWindowStation.restype = wt.HANDLE
+    d.user32.GetUserObjectInformationW.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD,
+                                                   ctypes.POINTER(wt.DWORD)]
+    buf = ctypes.create_unicode_buffer(256)
+    need = wt.DWORD()
+    if d.user32.GetUserObjectInformationW(d.user32.GetProcessWindowStation(), 2, buf, ctypes.sizeof(buf),
+                                          ctypes.byref(need)):   # UOI_NAME
+        return buf.value
+    return 'WinSta0'
+
+
+MACHINES = {0x14C: 'x86', 0x8664: 'x64', 0xAA64: 'arm64'}
+
+
+def pe_machine(path):
+    """Architecture named in an .exe or .dll header: x86, x64, arm64 (or the raw value)."""
+    with open(path, 'rb') as f:
+        head = f.read(4096)
+    pe = struct.unpack_from('<I', head, 0x3C)[0]
+    if head[:2] != b'MZ' or head[pe:pe + 4] != b'PE\0\0':
+        return None
+    m = struct.unpack_from('<H', head, pe + 4)[0]
+    return MACHINES.get(m, hex(m))
+
+
 def _force(func, path, _exc):
     os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
     func(path)
@@ -101,11 +137,13 @@ def build(npp_dir, dll, python_script=False, startup=False):
     os.makedirs(dst)
     shutil.copy2(os.path.join(npp_dir, 'notepad++.exe'), dst)
     for name in ('langs.model.xml', 'stylers.model.xml', 'contextMenu.xml', 'shortcuts.xml'):
-        src = os.path.join(npp_dir, name)
-        shutil.copy2(src if os.path.exists(src) else os.path.join(INSTALLED, name), dst)
+        for src in (os.path.join(npp_dir, name), os.path.join(INSTALLED, name)):
+            if os.path.exists(src):
+                shutil.copy2(src, dst)
+                break
     open(os.path.join(dst, 'doLocalConf.xml'), 'w').close()
     with open(os.path.join(dst, 'config.xml'), 'w', newline='\r\n') as f:
-        f.write(CONFIG)
+        f.write(CONFIG if on_a_monitor(1920 + 50, 313 + 50) else CONFIG.replace('x="1920" y="313"', 'x="0" y="0"'))
     os.makedirs(CFG)
     if dll:
         os.makedirs(os.path.join(dst, 'plugins', 'StrikeLines'))
@@ -751,7 +789,7 @@ def run_on_hidden_desktop(argv, timeout=120):
     try:
         si = STARTUPINFOW()
         si.cb = ctypes.sizeof(si)
-        si.lpDesktop = 'WinSta0\\' + name
+        si.lpDesktop = window_station() + '\\' + name
         pi = PROCESS_INFORMATION()
         cmd = subprocess.list2cmdline(argv)
         d.kernel32.CreateProcessW.argtypes = [wt.LPCWSTR, wt.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wt.BOOL,
@@ -783,11 +821,11 @@ def test_purge(npp_dir, dll):
     finally:
         npp.close()
     seed_untitled('new 99')
-    # another Notepad++ is open on this desktop (the installed one), or start one
+    # another Notepad++ is open on this desktop, or start one from the Notepad++ under test
     others = [p for p in d._windows() if d._cls(p) == 'Notepad++']
     extra = None
     if not others:
-        extra = subprocess.Popen([os.path.join(INSTALLED, 'notepad++.exe'), '-multiInst', '-nosession',
+        extra = subprocess.Popen([os.path.join(npp_dir, 'notepad++.exe'), '-multiInst', '-nosession',
                                   '-settingsDir=' + os.path.join(d.ROOT, 'other')])
         time.sleep(3)
     try:
@@ -855,7 +893,7 @@ def test_coexistence(npp_dir, dll):
 def main():
     global CONTROL
     ap = argparse.ArgumentParser()
-    ap.add_argument('--arch', default='x64', choices=('x64', 'x86'))
+    ap.add_argument('--arch', default='x64', choices=('x64', 'x86', 'arm64'))
     ap.add_argument('--npp', default=INSTALLED, help='folder holding notepad++.exe of that architecture')
     ap.add_argument('--dll')
     ap.add_argument('--control', action='store_true', help='run without the DLL (must fail)')
@@ -868,6 +906,15 @@ def main():
     dll = None if CONTROL else (args.dll or os.path.join(REPO, 'plugin', 'build', args.arch, 'Release', 'StrikeLines.dll'))
     if dll and not os.path.exists(dll):
         print('no DLL at', dll)
+        return 2
+    args.npp = os.path.abspath(args.npp)
+    dll = dll and os.path.abspath(dll)
+    exe_arch = pe_machine(os.path.join(args.npp, 'notepad++.exe'))
+    dll_arch = pe_machine(dll) if dll else None
+    print('Python %s on %s | notepad++.exe: %s | StrikeLines.dll: %s' % (
+        platform.python_version(), platform.machine(), exe_arch, dll_arch or '-'))
+    if exe_arch != args.arch or (dll and dll_arch != args.arch):
+        print('--arch %s does not match these files' % args.arch)
         return 2
     tests = [('basics', test_basics), ('restart', test_restart), ('store', test_store), ('late', test_late),
              ('purge', test_purge), ('coexist', test_coexistence)]

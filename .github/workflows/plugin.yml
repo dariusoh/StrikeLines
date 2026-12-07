@@ -2,10 +2,19 @@ name: plugin
 
 on:
   push:
-    paths: ['plugin/**', 'tools/build_plugin.py', 'LICENSE', '.github/workflows/plugin.yml']
+    paths: ['plugin/**', 'tools/build_plugin.py', 'tests/**', 'LICENSE', '.github/workflows/plugin.yml']
   pull_request:
-    paths: ['plugin/**', 'tools/build_plugin.py', 'LICENSE', '.github/workflows/plugin.yml']
+    paths: ['plugin/**', 'tools/build_plugin.py', 'tests/**', 'LICENSE', '.github/workflows/plugin.yml']
   workflow_dispatch:
+    inputs:
+      zip_url:
+        description: 'Test this released arm64 zip instead of the one built in this run (leave empty to test the build)'
+        required: false
+        default: ''
+      zip_sha256:
+        description: 'sha256 the zip at zip_url must have'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -39,3 +48,69 @@ jobs:
             dist/StrikeLines-*-${{ matrix.arch }}.zip
             dist/plugin_sha256.txt
           if-no-files-found: error
+
+  # The arm64 zip run inside ARM64 Notepad++ on a Windows on ARM machine.
+  test-arm64:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: arm64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: StrikeLines-arm64
+          path: built
+
+      - name: Get ARM64 Notepad++ 8.9.9.1 (portable) and the zip under test
+        shell: pwsh
+        env:
+          NPP_URL: https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.portable.arm64.zip
+          NPP_SHA256: de0c5d1f15ccbdeac05421e1c282cb3d7e2da97bac674efa576d8ace04a5f20b
+          ZIP_URL: ${{ inputs.zip_url }}
+          ZIP_SHA256: ${{ inputs.zip_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-Checked($url, $sha, $out) {
+            Invoke-WebRequest -Uri $url -OutFile $out
+            $got = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+            if ($got -ne $sha.ToLower()) { throw "$url sha256 $got, want $sha" }
+            "$url`n  sha256 $got (matches)"
+          }
+          Get-Checked $env:NPP_URL $env:NPP_SHA256 npp.zip
+          Expand-Archive npp.zip -DestinationPath npp
+          if ($env:ZIP_URL) {
+            if (-not $env:ZIP_SHA256) { throw 'zip_url needs zip_sha256' }
+            Get-Checked $env:ZIP_URL $env:ZIP_SHA256 plugin.zip
+          } else {
+            $zip = Get-ChildItem built -Filter 'StrikeLines-*-arm64.zip' | Select-Object -First 1
+            if (-not $zip) { throw 'no arm64 zip in the build artifact' }
+            Copy-Item $zip.FullName plugin.zip
+            "built in this run: $($zip.Name)`n  sha256 $((Get-FileHash plugin.zip -Algorithm SHA256).Hash.ToLower())"
+          }
+          Expand-Archive plugin.zip -DestinationPath plugin
+          Get-ChildItem plugin | Format-Table Name, Length
+          python -m pip install --disable-pip-version-check --only-binary=:all: psutil
+          if ($LASTEXITCODE) { 'psutil not installed: leftover test windows are not cleaned up after a failure' }
+          exit 0
+
+      - name: Run the plugin tests in ARM64 Notepad++
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: python tests/test_plugin.py --arch arm64 --npp npp --dll plugin/StrikeLines.dll --only basics,restart,store,late,purge
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-arm64-logs
+          path: |
+            ${{ runner.temp }}/npptest_strike/npp/plugins/Config/strikelines*
+            ${{ runner.temp }}/npptest_strike/purge_child.json
+          if-no-files-found: ignore
+          retention-days: 14
