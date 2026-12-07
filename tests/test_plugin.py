@@ -827,7 +827,14 @@ def test_purge(npp_dir, dll):
     if not others:
         extra = subprocess.Popen([os.path.join(npp_dir, 'notepad++.exe'), '-multiInst', '-nosession',
                                   '-settingsDir=' + os.path.join(d.ROOT, 'other')])
-        time.sleep(3)
+        t0 = time.time()
+        while time.time() - t0 < 60 and not any(d._cls(p) == 'Notepad++' and d._pid_of(p) == extra.pid
+                                                for p in d._windows()):
+            time.sleep(0.2)
+        up = any(d._cls(p) == 'Notepad++' and d._pid_of(p) == extra.pid for p in d._windows())
+        print('    the other Notepad++ window took %.1f s' % (time.time() - t0))
+        check('the other Notepad++ has its window', up, True)
+        time.sleep(0.5)
     try:
         npp = start()
         time.sleep(1.0)
