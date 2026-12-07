@@ -1,0 +1,41 @@
+name: plugin
+
+on:
+  push:
+    paths: ['plugin/**', 'tools/build_plugin.py', 'LICENSE', '.github/workflows/plugin.yml']
+  pull_request:
+    paths: ['plugin/**', 'tools/build_plugin.py', 'LICENSE', '.github/workflows/plugin.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build StrikeLines.dll (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $platform = @{ x64 = 'x64'; x86 = 'Win32'; arm64 = 'ARM64' }['${{ matrix.arch }}']
+          cmake -S plugin -B plugin/build/${{ matrix.arch }} -A $platform
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build plugin/build/${{ matrix.arch }} --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Check and package
+        run: python tools/build_plugin.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StrikeLines-${{ matrix.arch }}
+          path: |
+            dist/StrikeLines-*-${{ matrix.arch }}.zip
+            dist/plugin_sha256.txt
+          if-no-files-found: error

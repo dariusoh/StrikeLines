@@ -17,63 +17,54 @@ notes where you want to see what is done without deleting it.
 - When a file is changed outside Notepad++, strikes find their lines again by
   the text of each line.
 
-StrikeLines is a script for the **Python Script** plugin, not a plugin of its
-own, so it is not in Plugins Admin. You install Python Script from Plugins
-Admin, then add these files.
+Since 2.0.0 StrikeLines is a native Notepad++ plugin (`StrikeLines.dll`): no
+Python Script needed. Version 1.0.0, the Python Script version, still works and
+is described [below](#the-python-script-version-100).
 
 ## Requirements
 
-- Notepad++ 8.3 or newer. Tested on 64-bit Notepad++ 8.9.9; 32-bit and ARM64 should
-  work wherever Python Script installs, but have not been tested.
-- The Python Script plugin, version 2.x (Plugins > Plugins Admin > Python Script).
+- Notepad++ 8.3 or newer, 64-bit, 32-bit or ARM64.
+- Tested on 64-bit Notepad++ 8.9.9.1 and 8.9.8.1, and on 32-bit Notepad++ 8.9.8.1.
+  The ARM64 build is made by the same source on GitHub Actions and has not
+  been tried on an ARM64 PC yet.
 
 ## Install
 
-1. In Notepad++: **Plugins > Plugins Admin**, tick **Python Script**, click **Install**.
-   Notepad++ restarts.
-2. Download `StrikeLines-<version>.zip` from the
-   [Releases page](https://github.com/dariusoh/StrikeLines/releases).
-3. Copy the files from the zip's `scripts` folder into your Python Script folder:
-   - normal install: `%APPDATA%\Notepad++\plugins\config\PythonScript\scripts\`
-   - portable Notepad++: `<Notepad++ folder>\plugins\Config\PythonScript\scripts\`
+**Plugins Admin:** Plugins > Plugins Admin, tick **StrikeLines**, click
+**Install**. Notepad++ restarts with the column. (StrikeLines has been
+submitted to the Plugins Admin list; until a Notepad++ update brings the new
+list, install it by hand.)
 
-   (Create the folder if it does not exist yet.)
-4. In Notepad++: **Plugins > Python Script > Scripts > StrikeLines - Install**.
-   The column appears at once.
-5. Restart Notepad++ once (**File > Exit**, then start it again). From then on
-   StrikeLines starts with Notepad++.
+**By hand:**
 
-The install step adds a few lines to your Python Script `startup.py` and sets
-Python Script to run it when Notepad++ starts. It keeps copies of both files it
-changes, as `startup.py.strikelines-bak` and
-`PythonScriptStartup.cnf.strikelines-bak`.
+1. Check whether your Notepad++ is 64-bit or 32-bit: **? > About Notepad++**.
+2. Download the matching zip from the
+   [Releases page](https://github.com/dariusoh/StrikeLines/releases):
+   `StrikeLines-2.0.0-x64.zip` (64-bit), `-x86.zip` (32-bit) or `-arm64.zip`.
+3. Close Notepad++. Make a folder named `StrikeLines` in Notepad++'s `plugins`
+   folder (normally `C:\Program Files\Notepad++\plugins\StrikeLines`) and put
+   `StrikeLines.dll` from the zip in it.
+4. Start Notepad++. The column is there, and **Plugins > StrikeLines** has the commands.
+
+### Moving from the Python Script version
+
+Your strikes carry over: both versions use the same file.
+
+1. **Plugins > Python Script > Scripts > StrikeLines - Uninstall**, then exit Notepad++.
+2. Install the plugin as above.
+
+If both are installed, the plugin stays off and tells you so, so the two never
+write your strikes at the same time.
 
 ## Use
 
 - **Mouse:** click the column beside a line.
-- **Keyboard:** Settings > Shortcut Mapper > Plugin commands > **StrikeLines - Toggle**,
+- **Keyboard:** Settings > Shortcut Mapper > Plugin commands > **Toggle Strike**,
   and give it a key. It strikes the caret line, or every selected line.
+- **Plugins > StrikeLines > About StrikeLines** shows the version, the column it
+  uses and where your strikes are kept.
 
-## Updates
-
-About 15 seconds after Notepad++ starts, at most once a day, StrikeLines asks
-GitHub whether a newer version is out. If there is one, you get a message box
-once for that version, with what changed. Choose **Yes** to install it, then
-restart Notepad++.
-
-- **What is sent:** one HTTPS request to github.com for
-  `releases/latest/download/latest.json`, with the header
-  `User-Agent: StrikeLines/<version>`. Nothing about you or your files is sent.
-- **Before anything changes:** the download's size and SHA-256 must match the
-  release information. Only StrikeLines' own files are written, and only into
-  the scripts folder. The previous files are kept in
-  `%APPDATA%\Notepad++\plugins\config\strikelines_backup\<version>\`.
-- **Check now:** Plugins > Python Script > Scripts > **StrikeLines - Check for Updates**.
-- **Turn the daily check off:** Plugins > Python Script > Scripts >
-  **StrikeLines - Settings**, set `check_updates = off`, save. The
-  "Check for Updates" item still works.
-- **Go back to an older version:** close Notepad++, copy the files from
-  `strikelines_backup\<version>\` back into the scripts folder, then start Notepad++.
+The plugin makes no network requests. Updates come through Plugins Admin.
 
 ## Where things are kept
 
@@ -83,44 +74,64 @@ All in the plugin settings folder (`%APPDATA%\Notepad++\plugins\config\`, or
 | File | What |
 |---|---|
 | `strikelines.json` | your strikes, per file (tabs never saved are kept under their tab name) |
-| `strikelines.ini` | settings |
-| `strikelines.log` | errors and update checks, kept under 200 KB |
-| `strikelines_update.json` | when it last checked, and which version it last offered |
-| `strikelines_backup\` | the files replaced by each update |
+| `strikelines.log` | start-up and errors, kept under 200 KB |
+| `strikelines.json.bad-<date>` | a `strikelines.json` that could not be read, kept aside instead of deleted |
+| `strikelines.json.unsaved-<date>-<n>` | strikes that could not be written at exit because `strikelines.json` was locked or unreadable; copy the ones you want back by hand |
+
+Several Notepad++ windows open at once (`-multiInst`) share `strikelines.json`
+safely: each writes only the files it changed.
 
 ## Uninstall
 
-Plugins > Python Script > Scripts > **StrikeLines - Uninstall**. It removes the
-StrikeLines lines from `startup.py` and the menu item, then lists the files you
-can delete.
+Plugins > Plugins Admin > Installed, tick StrikeLines, **Remove**. Or delete the
+`plugins\StrikeLines` folder while Notepad++ is closed. `strikelines.json` stays
+until you delete it.
 
 ## Known limits
 
-- Tested with Python Script 2.x (Python 2.7), which is what Plugins Admin
-  installs. Python Script 3 (still a preview) has not been tested.
+- Tabs never saved are kept under their tab name ("new 1"). Two Notepad++
+  windows open at the same time, each with its own "new 1", share that record.
 - StrikeLines uses the first free column from column 4 on. If another plugin
   takes the same column after StrikeLines starts, the two may clash.
 
+## The Python Script version (1.0.0)
+
+For anyone who prefers it: the same column as a script for the **Python
+Script** plugin.
+
+1. **Plugins > Plugins Admin**, tick **Python Script**, click **Install**.
+2. Download `StrikeLines-1.0.0.zip` from the
+   [1.0.0 release](https://github.com/dariusoh/StrikeLines/releases/tag/v1.0.0)
+   and copy the files from its `scripts` folder into
+   `%APPDATA%\Notepad++\plugins\config\PythonScript\scripts\`
+   (portable: `<Notepad++ folder>\plugins\Config\PythonScript\scripts\`).
+3. **Plugins > Python Script > Scripts > StrikeLines - Install**, then restart Notepad++.
+
+It checks GitHub for a newer script version at most once a day (one HTTPS
+request for `releases/latest/download/latest.json`; turn it off in
+**StrikeLines - Settings**). The install step keeps copies of the two files it
+changes (`startup.py.strikelines-bak`, `PythonScriptStartup.cnf.strikelines-bak`);
+**StrikeLines - Uninstall** removes it again.
+
 ## Working on StrikeLines
 
+- `plugin/` is the native plugin: `src/plugin.cpp` (the column, events and
+  menu), `src/store.cpp` (`strikelines.json`), CMake for Visual Studio 2022.
+  `python tools/build_plugin.py --build` builds x64 and x86, checks each DLL's
+  machine type and version, and writes `dist/StrikeLines-<version>-<arch>.zip`
+  with its sha256. GitHub Actions builds all three (x64, x86, arm64).
+- `python tests/test_plugin.py` drives a throwaway portable Notepad++ with the
+  plugin through window messages: column, clicks, selections, the Toggle
+  command, editing, restarts, reloads, Save As, the store (corrupt, locked, two
+  windows at once), and running beside the script version. `--arch x86 --npp
+  <folder>` tests a 32-bit build; `--control` runs it without the DLL (it must fail).
+- `scripts/` is the Python Script version; `python tools/make_release.py` and
+  `python tools/publish.py` release it; `tests/test_unsaved.py`,
+  `tests/test_update.py [--net]` and `tests/test_selection.py` test it.
 - `python tools/portable_copy.py` makes a separate, portable Notepad++ with
-  StrikeLines in it (shortcut **Notepad++ StrikeLines**), next to your
-  everyday Notepad++. It gets updates from the releases like any user, so a
-  release can be tried there first. `--scripts` copies this folder's scripts
-  in to try a change before releasing it.
-- `python tools/make_release.py` builds `dist/StrikeLines-<version>.zip` and
-  `dist/latest.json`, and prints the `gh release create` command.
-- `python tools/publish.py` checks a release is ready and shows each step;
-  `python tools/publish.py --go` publishes it: makes the GitHub repository the
-  first time, pushes, sets the description and topics, creates the release,
-  then downloads `latest.json` and the zip the way installed copies do and
-  checks them. It also writes `dist/forum_post.md`, an announcement to post.
+  the script version in it, next to your everyday Notepad++.
 - `python tools/make_demo_gif.py` remakes the pictures in `docs/`;
-  `python tools/make_social_preview.py` makes `docs/social-preview.png`, the
-  picture GitHub shows when the repository link is shared (upload it in
-  Settings > General > Social preview).
-- `tests/` drives a throwaway Notepad++ copy: `python tests/test_unsaved.py`,
-  `python tests/test_update.py [--net]`, `python tests/test_selection.py`.
+  `python tools/make_social_preview.py` makes `docs/social-preview.png`.
 
 ## License
 

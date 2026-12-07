@@ -1,0 +1,31 @@
+#include <winver.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION STRIKELINES_VERSION_MAJOR, STRIKELINES_VERSION_MINOR, STRIKELINES_VERSION_PATCH, 0
+ PRODUCTVERSION STRIKELINES_VERSION_MAJOR, STRIKELINES_VERSION_MINOR, STRIKELINES_VERSION_PATCH, 0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "dariusoh"
+            VALUE "FileDescription", "StrikeLines: a strike-through column for Notepad++"
+            VALUE "FileVersion", STRIKELINES_VERSION_STR ".0"
+            VALUE "InternalName", "StrikeLines"
+            VALUE "LegalCopyright", "Copyright (c) 2026 dariusoh. MIT License."
+            VALUE "OriginalFilename", "StrikeLines.dll"
+            VALUE "ProductName", "StrikeLines"
+            VALUE "ProductVersion", STRIKELINES_VERSION_STR ".0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
