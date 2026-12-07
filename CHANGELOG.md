@@ -1,8 +1,8 @@
 # Changelog
 
 ## 2.0.0
-- StrikeLines is now a native Notepad++ plugin (`StrikeLines.dll`) for 64-bit, 32-bit
-  and ARM64 Notepad++ 8.3 or newer. Python Script is no longer needed.
+- StrikeLines is now a native Notepad++ plugin (`StrikeLines.dll`) for 64-bit and
+  32-bit Notepad++ 8.3 or newer. Python Script is no longer needed.
 - Same column, clicks, selections and Toggle Strike command as 1.0.0, and the same
   `strikelines.json`, so strikes carry over from the script version.
 - Faster: Toggle Strike on 4,000 selected lines takes about a fifth of a second.

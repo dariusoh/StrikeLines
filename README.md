@@ -23,10 +23,8 @@ is described [below](#the-python-script-version-100).
 
 ## Requirements
 
-- Notepad++ 8.3 or newer, 64-bit, 32-bit or ARM64.
+- Notepad++ 8.3 or newer, 64-bit or 32-bit. An ARM64 build will follow.
 - Tested on 64-bit Notepad++ 8.9.9.1 and 8.9.8.1, and on 32-bit Notepad++ 8.9.8.1.
-  The ARM64 build is made by the same source on GitHub Actions and has not
-  been tried on an ARM64 PC yet.
 
 ## Install
 
@@ -40,7 +38,7 @@ list, install it by hand.)
 1. Check whether your Notepad++ is 64-bit or 32-bit: **? > About Notepad++**.
 2. Download the matching zip from the
    [Releases page](https://github.com/dariusoh/StrikeLines/releases):
-   `StrikeLines-2.0.0-x64.zip` (64-bit), `-x86.zip` (32-bit) or `-arm64.zip`.
+   `StrikeLines-2.0.0-x64.zip` (64-bit) or `StrikeLines-2.0.0-x86.zip` (32-bit).
 3. Close Notepad++. Make a folder named `StrikeLines` in Notepad++'s `plugins`
    folder (normally `C:\Program Files\Notepad++\plugins\StrikeLines`) and put
    `StrikeLines.dll` from the zip in it.
@@ -91,6 +89,9 @@ until you delete it.
 
 - Tabs never saved are kept under their tab name ("new 1"). Two Notepad++
   windows open at the same time, each with its own "new 1", share that record.
+- The same file open in two Notepad++ windows at once: each window keeps the
+  strikes it shows, and the one that saves last decides what is kept for that
+  file. Different files in different windows are always kept apart.
 - StrikeLines uses the first free column from column 4 on. If another plugin
   takes the same column after StrikeLines starts, the two may clash.
 
@@ -119,7 +120,7 @@ changes (`startup.py.strikelines-bak`, `PythonScriptStartup.cnf.strikelines-bak`
   menu), `src/store.cpp` (`strikelines.json`), CMake for Visual Studio 2022.
   `python tools/build_plugin.py --build` builds x64 and x86, checks each DLL's
   machine type and version, and writes `dist/StrikeLines-<version>-<arch>.zip`
-  with its sha256. GitHub Actions builds all three (x64, x86, arm64).
+  with its sha256. The GitHub Actions workflow builds x64, x86 and arm64.
 - `python tests/test_plugin.py` drives a throwaway portable Notepad++ with the
   plugin through window messages: column, clicks, selections, the Toggle
   command, editing, restarts, reloads, Save As, the store (corrupt, locked, two

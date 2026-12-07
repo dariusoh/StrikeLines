@@ -572,13 +572,18 @@ void ApplySaved(int v, UINT_PTR bid) {
 	if (key.empty())
 		return;
 	bs.key = key;
-	std::vector<StrikeLine> saved = g_store.Get(key);
+	Sci_Position count = view.Call(SCI_GETLINECOUNT);
+	bool live = view.Call(SCI_MARKERNEXT, 0, g_bit) != -1;
+	// The strike file was read late and this tab has strikes made meanwhile. They
+	// may have moved since they were recorded, so they stay as they are: only the
+	// saved ones are added, on lines not struck already.
+	bool add = reapply && live;
+	std::vector<StrikeLine> saved;
+	if (!(add && g_store.LateLines(key, saved)))
+		saved = g_store.Get(key);
 	if (saved.empty())
 		return;
-	Sci_Position count = view.Call(SCI_GETLINECOUNT);
-	if (reapply) {
-		view.Call(SCI_MARKERDELETEALL, g_marker);  // the record now holds the saved strikes and this session's
-	} else if (view.Call(SCI_MARKERNEXT, 0, g_bit) != -1) {  // already struck (the other view shows it too)
+	if (live && !add) {  // already struck (the other view shows it too)
 		SyncRange(view, 0, count - 1);
 		return;
 	}
@@ -592,7 +597,13 @@ void ApplySaved(int v, UINT_PTR bid) {
 	std::unordered_map<uint64_t, std::set<Sci_Position>> index;  // line text -> lines not struck yet
 	bool indexed = false;
 	std::unordered_set<Sci_Position> used;
+	if (add)
+		for (Sci_Position ln = view.Call(SCI_MARKERNEXT, 0, g_bit); ln != -1; ln = view.Call(SCI_MARKERNEXT, ln + 1, g_bit))
+			used.insert(ln);
+	const std::unordered_set<Sci_Position> struckBefore = used;
 	for (const StrikeLine &s : saved) {
+		if (s.line >= 0 && s.line < (long long)count && struckBefore.count((Sci_Position)s.line))
+			continue;  // struck this session too
 		uint64_t want = ParseHex12(s.hash);
 		long long target = -1;
 		if (s.line >= 0 && s.line < (long long)count && !used.count((Sci_Position)s.line) &&
@@ -632,6 +643,8 @@ void ApplySaved(int v, UINT_PTR bid) {
 		}
 	}
 	SyncRange(view, 0, count - 1);
+	if (add)
+		CaptureAndSave(bid);  // the record follows the screen again
 }
 
 void StopLoadTimer() {

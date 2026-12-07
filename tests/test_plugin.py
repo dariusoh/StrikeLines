@@ -668,6 +668,37 @@ def test_late(npp_dir, dll):
         check('moved: start under 5 s', took < 5, True)
     finally:
         npp.close()
+
+    # a tab hidden when the store is read again: its strikes stay where they are,
+    # and the saved ones are added when it is shown
+    h_lines = ['h line %02d' % i for i in range(8)]
+    h1 = write_file('h1.txt', h_lines)
+    h2 = write_file('h2.txt', ['other %d' % i for i in range(4)])
+    write_store({key(h1): {'lines': [[2, line_hash(h_lines[2])]], 'saved': 1}})
+    h = hold_exclusive(d.STORE)
+    released = False
+    npp = None
+    try:
+        npp = start([h1, h2])
+        npp.activate_name(h1)
+        caret_only(npp, 4)
+        npp.click_column(4)
+        npp.insert_lines_on_top(2)
+        check('hidden: the new strike moved down with its line', npp.struck(), [6])
+        npp.activate_name(h2)
+        d.kernel32.CloseHandle(h)
+        released = True
+        files = wait_store(lambda f: lines_of(f, h1) == [2, 6], timeout=15)
+        check('hidden: store merged while the tab is hidden', lines_of(files, h1), [2, 6])
+        npp.activate_name(h1)
+        check('hidden: tab shows the saved strike and its own', wait_struck(npp, [4, 6]), [4, 6])
+        files = wait_store(lambda f: lines_of(f, h1) == [4, 6])
+        check('hidden: store follows the screen again', lines_of(files, h1), [4, 6])
+    finally:
+        if not released:
+            d.kernel32.CloseHandle(h)
+        if npp and npp.remote:
+            npp.close()
     check('late: no ERROR lines other than the expected',
           [l for l in errors_in_log() if 'unsaved' not in l and 'read' not in l.lower() and 'replace' not in l], [])
 

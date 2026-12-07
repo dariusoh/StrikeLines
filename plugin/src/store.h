@@ -58,6 +58,9 @@ public:
 	// After a failed Load: read the file again and merge this session's records
 	// into it (a line struck in either one stays struck). True once loaded.
 	bool LateLoad();
+	// After LateLoad: the lines the file held for key, which had a record made
+	// this session too (false if it had none). An empty list: nothing was saved.
+	bool LateLines(const std::string &key, std::vector<StrikeLine> &out) const;
 
 	std::vector<StrikeLine> Get(const std::string &key) const;
 	bool HasLines(const std::string &key) const;
@@ -85,9 +88,11 @@ private:
 	void Touch(const std::string &key) { touched_.insert(key); }
 
 	std::wstring path_;
+	std::wstring mutexName_;
 	HANDLE mutex_ = nullptr;
 	bool loaded_ = false;                                    // the file was read (or absent) at least once
 	std::map<std::string, JValue> files_;                   // key -> record
 	std::vector<std::pair<std::string, JValue>> top_;        // other top-level members
 	std::set<std::string> touched_;                          // keys changed since the last write
+	std::map<std::string, std::vector<StrikeLine>> late_;   // see LateLines
 };

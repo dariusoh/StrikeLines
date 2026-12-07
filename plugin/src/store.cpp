@@ -459,6 +459,7 @@ void Store::Open(const std::wstring &path) {
 	}
 	wchar_t name[80];
 	swprintf_s(name, L"Local\\StrikeLines.store.%016llx", h);
+	mutexName_ = name;
 	mutex_ = CreateMutexW(nullptr, FALSE, name);
 	if (!mutex_)
 		Log(L"ERROR lock: CreateMutex failed, code " + std::to_wstring(GetLastError()));
@@ -471,9 +472,13 @@ void Store::Close() {
 	}
 }
 
+// Without the lock nothing reads for a merge or writes: another Notepad++ could
+// be halfway through its own write.
 bool Store::Lock(DWORD timeoutMs) {
+	if (!mutex_ && !mutexName_.empty())
+		mutex_ = CreateMutexW(nullptr, FALSE, mutexName_.c_str());
 	if (!mutex_)
-		return true;
+		return false;
 	DWORD r = WaitForSingleObject(mutex_, timeoutMs);
 	return r == WAIT_OBJECT_0 || r == WAIT_ABANDONED;
 }
@@ -550,17 +555,18 @@ Store::ReadResult Store::ReadFileInto(std::map<std::string, JValue> &files,
 }
 
 void Store::Load() {
-	bool locked = Lock(5000);
 	ReadResult r = ReadResult::Failed;
-	for (int attempt = 0; attempt < 10; ++attempt) {
-		r = ReadFileInto(files_, top_);
-		if (r != ReadResult::Failed)
-			break;
-		Sleep(50);
-	}
-	if (locked)
+	if (Lock(5000)) {  // not locked: read later (LateLoad), never set a file aside unlocked
+		for (int attempt = 0; attempt < 10; ++attempt) {
+			r = ReadFileInto(files_, top_);
+			if (r != ReadResult::Failed)
+				break;
+			Sleep(50);
+		}
 		Unlock();
+	}
 	touched_.clear();
+	late_.clear();
 	loaded_ = r != ReadResult::Failed;
 	if (!loaded_) {
 		files_.clear();
@@ -619,14 +625,18 @@ bool Store::LateLoad() {
 	// Every record in memory was made this session, while the saved ones could
 	// not be seen: keep the lines of both. A record removed this session stays
 	// as saved (its saved lines were never shown, so they were never cleared).
+	std::map<std::string, std::vector<StrikeLine>> late;
 	for (const auto &mine : files_) {
 		auto it = disk.find(mine.first);
 		if (it == disk.end() || it->second.kind != JValue::Object) {
+			late[mine.first];  // nothing saved to add
 			disk[mine.first] = mine.second;
 			continue;
 		}
+		std::vector<StrikeLine> saved = LinesOf(it->second);
+		late[mine.first] = saved;
 		std::map<long long, std::string> byLine;
-		for (const StrikeLine &l : LinesOf(it->second))
+		for (const StrikeLine &l : saved)
 			byLine[l.line] = l.hash;
 		for (const StrikeLine &l : LinesOf(mine.second))
 			byLine[l.line] = l.hash;  // this session's text wins on the same line
@@ -635,8 +645,8 @@ bool Store::LateLoad() {
 			merged.push_back({p.first, p.second});
 		JValue record = it->second;  // keep members this plugin does not know
 		record.Set("lines", LinesValue(merged));
-		if (const JValue *saved = mine.second.Get("saved"))
-			record.Set("saved", *saved);
+		if (const JValue *when = mine.second.Get("saved"))
+			record.Set("saved", *when);
 		it->second = std::move(record);
 	}
 	std::set<std::string> touched;
@@ -645,9 +655,18 @@ bool Store::LateLoad() {
 	files_.swap(disk);
 	top_.swap(top);
 	touched_.swap(touched);
+	late_.swap(late);
 	loaded_ = true;
 	Unlock();
 	Log(L"the strike file can be read again; its strikes and this session's are kept together");
+	return true;
+}
+
+bool Store::LateLines(const std::string &key, std::vector<StrikeLine> &out) const {
+	auto it = late_.find(key);
+	if (it == late_.end())
+		return false;
+	out = it->second;
 	return true;
 }
 
@@ -700,6 +719,12 @@ bool Store::Move(const std::string &from, const std::string &to) {
 	JValue record = std::move(it->second);
 	files_.erase(it);
 	files_[to] = std::move(record);
+	auto late = late_.find(from);
+	if (late != late_.end()) {
+		std::vector<StrikeLine> lines = std::move(late->second);
+		late_.erase(late);
+		late_[to] = std::move(lines);
+	}
 	Touch(from);
 	Touch(to);
 	return true;
